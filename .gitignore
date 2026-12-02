@@ -1,0 +1,10 @@
+# Proprietary SDK libraries, models, and audio test files
+*.so
+*.so.*
+*.a
+*.mnn
+*.rknn
+*.wav
+*.pcm
+rkaudio_sed_alsa_demo
+build/
