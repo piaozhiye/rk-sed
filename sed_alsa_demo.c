@@ -290,7 +290,13 @@ int main(int argc, char *argv[])
     /* 3. Start SED consumer worker thread */
     rb_init(&ctx.sed_rb);
     pthread_t sed_tid;
-    pthread_create(&sed_tid, NULL, sed_worker_thread, &ctx);
+    if (pthread_create(&sed_tid, NULL, sed_worker_thread, &ctx) != 0) {
+        fprintf(stderr, "pthread_create failed\n");
+        snd_pcm_close(pcm);
+        rb_destroy(&ctx.sed_rb);
+        rkaudio_sed_destroy(ctx.st_sed);
+        return -1;
+    }
 
     printf("\n[SED ALSA] Capturing %s (%uHz/%dch/S16_LE, pick=ch%d -> 16kHz SED)... Press Ctrl+C to stop.\n",
            ctx.alsa_dev, CAP_SAMPLE_RATE, ctx.cap_ch, ctx.pick_ch);
@@ -298,8 +304,17 @@ int main(int argc, char *argv[])
 
     /* 4. Single-point ALSA capture loop */
     int16_t *raw_buf = (int16_t *)calloc(CAP_PERIOD_FRAMES * (size_t)ctx.cap_ch, sizeof(int16_t));
+    if (!raw_buf) {
+        fprintf(stderr, "Out of memory allocating raw_buf\n");
+        rb_stop(&ctx.sed_rb);
+        pthread_join(sed_tid, NULL);
+        snd_pcm_close(pcm);
+        rb_destroy(&ctx.sed_rb);
+        rkaudio_sed_destroy(ctx.st_sed);
+        return -1;
+    }
     uint64_t max_periods = (ctx.duration_sec > 0)
-                           ? (uint64_t)((ctx.duration_sec * CAP_SAMPLE_RATE) / CAP_PERIOD_FRAMES)
+                           ? ((uint64_t)ctx.duration_sec * CAP_SAMPLE_RATE) / CAP_PERIOD_FRAMES
                            : 0;
     uint64_t period_cnt = 0;
 

@@ -81,7 +81,7 @@ static int parse_wav_header(FILE *fp, int *sr, int *bits, int *ch, uint32_t *dat
                 return -1;
             }
             if (sz > 16)
-                fseek(fp, (long)(sz - 16), SEEK_CUR);
+                fseek(fp, (long)((sz - 16) + (sz & 1U)), SEEK_CUR);
             *sr = (int)sample_rate;
             *bits = (int)bps;
             *ch = (int)num_ch;
@@ -92,7 +92,7 @@ static int parse_wav_header(FILE *fp, int *sr, int *bits, int *ch, uint32_t *dat
             *data_bytes = sz;
             return 0;
         } else {
-            fseek(fp, (long)sz, SEEK_CUR);
+            fseek(fp, (long)(sz + (sz & 1U)), SEEK_CUR);
         }
     }
     return -1;
