@@ -14,7 +14,7 @@ Rockchip SED（Sound Event Detection）是瑞芯微提供的嵌入式声音事�
 
 ## 1. 所需文件清单
 
-> **说明**：本仓库提供开源 ALSA 实时接入参考代码（[sed_alsa_demo.c](sed_alsa_demo.c)）、Python 离线快速验证脚本（[test_sed_wav.py](test_sed_wav.py)）、30 秒婴儿哭声测试音频（[samples/babycry_30s.wav](samples/babycry_30s.wav)）及开发调试文档；闭源算法库（`.so`）、模型文件（`.mnn` / `.rknn`）及头文件（`rkaudio_sed.h`）请从瑞芯微官方音频 SDK 获取。
+> **说明**：本仓库提供开源参考代码与验证工具：纯 C 离线 WAV 测试 Demo（[sed_wav_demo.c](sed_wav_demo.c)，无 ALSA 依赖）、ALSA 实时采集与 RingBuffer 多消费者接入 Demo（[sed_alsa_demo.c](sed_alsa_demo.c)）、Python 离线快速验证脚本（[test_sed_wav.py](test_sed_wav.py)）、30 秒婴儿哭声测试音频（[samples/babycry_30s.wav](samples/babycry_30s.wav)）及开发调试文档；闭源算法库（`.so`）、模型文件（`.mnn` / `.rknn`）及头文件（`rkaudio_sed.h`）请从瑞芯微官方音频 SDK 获取。
 
 板端运行（以 Linux aarch64 MNN 模式为例）需要以下文件：
 
@@ -154,14 +154,35 @@ target_link_libraries(sed_demo PRIVATE
 
 ## 5. 板端部署与验证
 
-### 5.1 推送与运行
-```bash
-adb shell "mkdir -p /data/sed_test"
-adb push rkaudio_sed librkaudio_detect.so librkaudio_common.so librkaudio_nn.so /data/sed_test/
-adb push DscFc_babycry.mnn test_in.wav /data/sed_test/
+### 5.1 离线 WAV 测试（纯 C Demo，无 ALSA 依赖）
+本仓库提供了开箱即用的纯 C 离线测试程序 [sed_wav_demo.c](sed_wav_demo.c)（自带 WAV 解析与 3 声道调试 WAV 导出，无需 ALSA 依赖），编译与板端运行如下：
 
+```bash
+# 交叉编译（Linux aarch64）
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra sed_wav_demo.c \
+    -I./include -L./lib \
+    -lrkaudio_detect -lrkaudio_common -lrkaudio_nn \
+    -lstdc++ -lpthread -lm -ldl -Wl,-rpath,'$ORIGIN' \
+    -o rkaudio_sed_wav_demo
+
+# 推送到板端并运行（参数：<in.wav> <model.mnn> [out_3ch.wav|-] [jump=20] [agc=1] [prob=0.75]）
+adb shell "mkdir -p /data/sed_test"
+adb push rkaudio_sed_wav_demo librkaudio_detect.so librkaudio_common.so librkaudio_nn.so /data/sed_test/
+adb push DscFc_babycry.mnn samples/babycry_30s.wav /data/sed_test/
+
+# 省 CPU 模式（jump=20）
+adb shell "cd /data/sed_test && chmod +x rkaudio_sed_wav_demo && \
+  ./rkaudio_sed_wav_demo babycry_30s.wav DscFc_babycry.mnn - 20 1 0.75"
+
+# 低延迟模式（jump=5）+ 导出 3 声道调试 WAV
+adb shell "cd /data/sed_test && \
+  ./rkaudio_sed_wav_demo babycry_30s.wav DscFc_babycry.mnn out_3ch.wav 5 1 0.75"
+```
+
+若使用 SDK 自带的预编译 `rkaudio_sed`，也可直接运行：
+```bash
 adb shell "cd /data/sed_test && chmod +x rkaudio_sed && \
-  LD_LIBRARY_PATH=/data/sed_test ./rkaudio_sed test_in.wav out.wav DscFc_babycry.mnn"
+  LD_LIBRARY_PATH=/data/sed_test ./rkaudio_sed babycry_30s.wav out.wav DscFc_babycry.mnn"
 ```
 
 ### 5.2 正常运行的日志示例（RK3562 实测）

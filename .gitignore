@@ -8,4 +8,5 @@
 !samples/babycry_30s.wav
 *.pcm
 rkaudio_sed_alsa_demo
+rkaudio_sed_wav_demo
 build/
