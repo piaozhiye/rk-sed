@@ -5,6 +5,7 @@
 *.mnn
 *.rknn
 *.wav
+!samples/babycry_30s.wav
 *.pcm
 rkaudio_sed_alsa_demo
 build/

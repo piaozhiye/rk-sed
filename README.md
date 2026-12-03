@@ -14,7 +14,7 @@ Rockchip SED（Sound Event Detection）是瑞芯微提供的嵌入式声音事�
 
 ## 1. 所需文件清单
 
-> **说明**：本仓库仅提供开源 ALSA 实时接入参考代码（[sed_alsa_demo.c](sed_alsa_demo.c)）与开发调试文档；闭源算法库（`.so`）、模型文件（`.mnn` / `.rknn`）及头文件（`rkaudio_sed.h`）请从瑞芯微官方音频 SDK 获取。
+> **说明**：本仓库提供开源 ALSA 实时接入参考代码（[sed_alsa_demo.c](sed_alsa_demo.c)）、Python 离线快速验证脚本（[test_sed_wav.py](test_sed_wav.py)）、30 秒婴儿哭声测试音频（[samples/babycry_30s.wav](samples/babycry_30s.wav)）及开发调试文档；闭源算法库（`.so`）、模型文件（`.mnn` / `.rknn`）及头文件（`rkaudio_sed.h`）请从瑞芯微官方音频 SDK 获取。
 
 板端运行（以 Linux aarch64 MNN 模式为例）需要以下文件：
 
@@ -181,7 +181,44 @@ Finished, speech_time = 30.000000, cost_time = 3.685593 snr_cnt: 0 lsd_cnt: 0 bc
 Sed test finished
 ```
 
-### 5.3 调试环境变量（可选）
+### 5.3 Python 免编译快速验证（附 30 秒测试音频）
+如果板端已安装 `python3`，可直接用本仓库提供的 [test_sed_wav.py](test_sed_wav.py) 通过 `ctypes` 加载 `librkaudio_detect.so`，无需交叉编译即可快速验证模型、对比 `jump_frame` / `AGC` / `prob` 参数效果，并可选导出 3 声道调试 WAV。仓库已附带 30 秒 16kHz 单声道测试音频 [samples/babycry_30s.wav](samples/babycry_30s.wav)（含 3 段婴儿哭声）：
+
+```bash
+# 1. 推送 Python 脚本与 30s 测试音频到板端
+adb push test_sed_wav.py samples/babycry_30s.wav /data/sed_test/
+
+# 2. 默认省 CPU 配置（jump=20, AGC 开, prob=0.75）
+adb shell "cd /data/sed_test && \
+  LD_LIBRARY_PATH=. python3 test_sed_wav.py babycry_30s.wav DscFc_babycry.mnn --jump 20 --prob 0.75"
+
+# 3. 低延迟配置 + 导出 3 声道调试 WAV（ch0=SNR, ch1=LSD, ch2=BCD）
+adb shell "cd /data/sed_test && \
+  LD_LIBRARY_PATH=. python3 test_sed_wav.py babycry_30s.wav DscFc_babycry.mnn \
+  --jump 5 --prob 0.75 --out-wav out_3ch.wav"
+```
+
+RK3562 实测对比输出（同一份 `babycry_30s.wav`）：
+```text
+# --jump 20（低 CPU 占用）
+[INIT] wav=babycry_30s.wav (16000Hz/16bit/1ch, pick=ch0) | init_res=0x0f | jump=20 | agc=1 (max_gain=15.0dB) | prob=0.75 | frm_len=90 | dec_len=50
+[DONE] frames=1875 (30.00s) | wall=1.07s (RTF=0.036) | snr_cnt=970 | lsd_cnt=46 | bcd_cnt=164
+[BCD ] 3 segment(s): 6.22s-7.31s, 23.18s-23.95s, 29.26s-29.98s
+
+# --jump 5（触发提前约 0.24s，RTF 升至 0.132）
+[INIT] wav=babycry_30s.wav (16000Hz/16bit/1ch, pick=ch0) | init_res=0x0f | jump=5 | agc=1 (max_gain=15.0dB) | prob=0.75 | frm_len=90 | dec_len=50
+[DONE] frames=1875 (30.00s) | wall=3.97s (RTF=0.132) | snr_cnt=970 | lsd_cnt=46 | bcd_cnt=164
+[BCD ] 3 segment(s): 5.98s-6.99s, 22.94s-23.71s, 29.18s-29.98s
+```
+
+常用参数一览（完整选项运行 `python3 test_sed_wav.py -h`）：
+- `--lib`：指定 `librkaudio_detect.so` 路径（默认 `./librkaudio_detect.so`）
+- `--pick-ch`：输入多声道 WAV 时抽取的声道索引（默认 `0`）
+- `--agc` / `--no-agc`、`--max-gain`：控制软件 AGC 开关与最大增益（默认开启、`15.0` dB）
+- `--jump`、`--prob`、`--frm-len`、`--dec-len`：分别对应 `rkaudio_jump_frame_set`、`babycry_confirm_prob`、`frm_len`、`babycry_decision_len`
+- `--out-wav`：输出 3 声道调试 WAV，可在 Audacity 中与原音频对齐查看触发区间
+
+### 5.4 调试环境变量（可选）
 排查漏检/误检时，可通过环境变量导出内部中间数据（需在 `rkaudio_sed_init()` 之前设置）：
 - `PATH_ORI_IN`：导出原始输入 PCM
 - `PATH_NET_IN`：导出送入神经网络前的特征/音频
